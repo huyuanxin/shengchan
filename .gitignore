@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# 模型与录音（大模型不入库，首次运行下载）
+models/
+recordings/
+*.wav
+*.mp3
+*.m4a
+
+# 声纹库（含生物特征数据，勿提交）
+voiceprints.json
+
+# 会议日志与测试产物
+meeting_*.log
+mh_test_vp.json
+tmp*/
+
+# 编辑器/系统
+.DS_Store

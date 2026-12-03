@@ -1,0 +1,54 @@
+# 声阐 ShengChan 配置文件
+#
+# 本文件在启动时由 src/config.py 读取，是程序设置的单一事实来源。
+# 缺失或写错的字段会自动用内置默认值兜底（见 src/config.py:DEFAULTS）。
+# 相对路径按项目根目录（本文件所在目录）解析；也可写绝对路径。
+
+asr:
+  # ASR 模型 id。auto = 使用 src/device.py 的 PARAFORMER_LARGE（paraformer-large）
+  model: auto
+  # VAD 端点检测模型。auto = 使用默认 FSMN-VAD
+  vad_model: auto
+  # 标点模型。auto = 使用默认 CT-Transformer 标点模型
+  punctuation_model: auto
+  # 声纹/说话人分离模型。auto = CAM++；填 none 可关闭说话人分离
+  spk_model: auto
+  # 推理设备：auto | cpu | cuda | cuda:0 | mps
+  # auto 按 CUDA → MPS → CPU 优先级选择；指定的 GPU 不可用时自动回退 CPU。
+  # 注意：界面顶栏的设备下拉框会在运行时覆盖此值。
+  device: auto
+  # 模型：首次运行提示下载一次，之后永久离线使用（零检测）。
+  # 下面两项保留但被忽略（引擎强制本地路径加载 + 强制禁用更新）。
+  hub: ms              # 仅作备忘，实际恒为 ms（本地路径加载需要它）
+  disable_update: true # 强制跳过版本检查
+
+audio:
+  sample_rate: 16000   # 采样率，需与模型匹配（Paraformer/CAM++ 均为 16k）
+  channels: 1          # 声道数：麦克风与回环都按单声道采集
+  chunk_ms: 200        # 每次从音频设备读取的块大小（毫秒）
+  separate_tracks: true  # 麦克风/系统音分轨（当前实现始终分轨，保留此字段）
+
+voiceprint:
+  path: voiceprints.json  # 声纹库文件（相对项目根目录；含生物特征，勿外传）
+  threshold: 0.5          # 匹配注册姓名的余弦阈值：同一人约 0.7-0.98，不同人约 0.0
+
+speaker:
+  # 跨窗口判断两句是否同一人的余弦阈值（控制谁是谁的核心旋钮）
+  # 同一人通常 >0.6，不同人 <0.2；偏高→同一人被拆成多个，偏低→不同人被合并。
+  # 如果“同一个人被标成多个说话人”，调低到 0.45；如果“不同人合并成一个”，调高到 0.65。
+  threshold: 0.55
+  # 短于此时长(秒)的句子（如“嗯”“啊”）声纹不可靠：只做弱匹配，
+  # 不据此新建说话人或更新质心，避免把同一人拆成多个。
+  min_reliable_seconds: 1.5
+  # 会议中识别到的新说话人是否自动写入声纹库（占位名“说话人N”，可在声纹库改名）
+  auto_register: true
+
+session:
+  chunk_seconds: 6.0    # 每次识别的音频窗口长度（秒）
+  overlap_seconds: 1.0  # 相邻窗口重叠（秒），防止切断词语
+  output_dir: recordings  # 双轨录音 WAV 的输出目录（相对项目根目录）
+
+# 以下为规划中、当前版本尚未实现的功能，勿配置：
+#   - 流式识别（当前为 6 秒窗口的离线识别）
+#   - UI 主题切换
+#   - 会议纪要/摘要

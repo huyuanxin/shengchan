@@ -1,0 +1,12 @@
+# 注意：请先按 README 单独安装与你的机器匹配的 PyTorch（CUDA / CPU / MPS），
+# 再安装本文件，避免 pip 把 CUDA 版 torch 替换成 CPU 版。
+
+PySide6>=6.6
+numpy>=1.24
+sounddevice>=0.4.6
+soundcard>=0.4.2
+funasr>=1.4.29
+modelscope>=1.15.0
+kaldi-native-fbank>=1.23   # 特征提取后端（无需体积庞大的 torchaudio）
+soundfile>=0.12.1
+PyYAML>=6.0                # config.yaml 解析
