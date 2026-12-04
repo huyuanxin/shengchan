@@ -16,9 +16,11 @@ recordings/
 
 # 声纹库（含生物特征数据，勿提交）
 voiceprints.json
+voiceprints_*.json
 
 # 会议日志与测试产物
 meeting_*.log
+jieba.cache
 mh_test_vp.json
 tmp*/
 

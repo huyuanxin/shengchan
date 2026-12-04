@@ -32,13 +32,21 @@ else:
 MODELS_ROOT = DATA_ROOT / "models" / "models"   # snapshot_download 的 cache_dir 父级
 CACHE_DIR = DATA_ROOT / "models"                # 传给 modelscope 的 cache_dir
 
-# 本程序使用的四个模型
+# 本程序使用的模型
+# ASR / VAD / 标点用本地路径加载；声纹模型用 id（FunASR 注册表 key，
+# 它内部解析到本地缓存；ERes2NetV2 的 configuration.json type 与注册表 key
+# 不一致，直接传本地路径会报 not registered，故必须传 id）。
 REQUIRED_MODELS = (
-    "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
-    "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
-    "iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch",
-    "iic/speech_campplus_sv_zh-cn_16k-common",
+    "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",  # ASR
+    "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",                            # VAD
+    "iic/punc_ct-transformer_cn-en-common-vocab471067-large",                 # 标点 large
+    "iic/speech_eres2netv2_sv_zh-cn_16k-common",                               # 声纹 ERes2NetV2
 )
+
+# 声纹模型标识（写入声纹库，用于检测库与模型是否匹配）
+SPK_MODEL_ID = "iic/speech_eres2netv2_sv_zh-cn_16k-common"
+# 旧的声纹模型（旧库仍可用它，但需要单独配置）
+LEGACY_SPK_MODEL_ID = "iic/speech_campplus_sv_zh-cn_16k-common"
 
 # 下载进度回调：fn(当前序号, 总数, 模型id, 状态文本)
 ProgressCb = Callable[[int, int, str, str], None]
@@ -174,7 +182,11 @@ def resolve_models_config(config: dict[str, Any]) -> dict[str, Any]:
             value = REQUIRED_MODELS[idx]
         if value in ("none", False):
             continue
-        out[key] = str(require_local(value))
+        if key == "spk_model":
+            # 声纹模型必须传 id（FunASR 注册表 key），传本地路径会报 not registered
+            out[key] = value
+        else:
+            out[key] = str(require_local(value))
     # hub 保持 ms：FunASR 遇到存在的本地路径会跳过下载、直接读配置
     out["hub"] = "ms"
     out["disable_update"] = True

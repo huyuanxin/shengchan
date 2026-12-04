@@ -75,21 +75,30 @@ class VoiceprintStore:
     """
 
     def __init__(self, path: str | Path = "voiceprints.json",
-                 threshold: float = DEFAULT_THRESHOLD):
+                 threshold: float = DEFAULT_THRESHOLD,
+                 model_id: str = ""):
         self.path = Path(path)
         self.threshold = threshold
+        self.model_id = model_id  # 生成此库向量的声纹模型 id
+        self.model_mismatch = False  # 载入的库与当前模型是否不匹配
         self._lock = threading.RLock()
         self._items: list[Voiceprint] = []
         self._load()
 
     # ------------------------------------------------------------------ io
     def _load(self) -> None:
-        """从 JSON 载入；兼容旧版字段，损坏时按空库处理。"""
+        """从 JSON 载入；兼容旧版字段；检测声纹模型是否匹配。"""
         with self._lock:
             if not self.path.exists():
                 return
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
+                stored_model = data.get("model_id", "")
+                # 旧库没有 model_id：视为旧模型（cam++），与新模型不匹配
+                if self.model_id and stored_model and stored_model != self.model_id:
+                    self.model_mismatch = True
+                elif self.model_id and not stored_model and self._items_need_model_check(data):
+                    self.model_mismatch = True
                 self._items = []
                 for d in data.get("speakers", []):
                     d.setdefault("auto", False)
@@ -98,15 +107,22 @@ class VoiceprintStore:
             except Exception:  # noqa: BLE001
                 self._items = []
 
+    @staticmethod
+    def _items_need_model_check(data: dict) -> bool:
+        """旧库（version<=3 且无 model_id）含有向量时需要模型检查。"""
+        return bool(data.get("speakers"))
+
     def _save(self) -> None:
         """原子写入：先写临时文件再替换。"""
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            data = {"version": 3, "threshold": self.threshold,
+            data = {"version": 4, "model_id": self.model_id,
+                    "threshold": self.threshold,
                     "speakers": [asdict(v) for v in self._items]}
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             tmp.replace(self.path)
+            self.model_mismatch = False
 
     # -------------------------------------------------------------- helpers
     @staticmethod
@@ -225,8 +241,11 @@ class VoiceprintStore:
 
     # -------------------------------------------------------------- match
     def match_with_score(self, embedding: np.ndarray) -> tuple[str | None, float]:
-        """返回最相似姓名与余弦分数（低于阈值返回 None）。"""
-        if not self._items:
+        """返回最相似姓名与余弦分数（低于阈值返回 None）。
+
+        若声纹库由另一个模型生成（向量空间不同），拒绝匹配，避免误认。
+        """
+        if not self._items or self.model_mismatch:
             return None, 0.0
         emb = self._normalize(embedding)
         best_name, best_score = None, -1.0

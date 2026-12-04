@@ -30,8 +30,9 @@
 |------|------|------|
 | 麦克风采集 | sounddevice (PortAudio) | Windows / macOS / Linux 通用 |
 | 远程会议音采集 | soundcard 回环 | Windows WASAPI 直连；macOS 需 BlackHole；Linux 用 PulseAudio monitor |
-| 语音识别 | FunASR Paraformer-large | 中文优化，含 VAD 端点检测 + 标点 |
-| 说话人分离 | CAM++ 逐句声纹 + 跨窗口追踪 | 自己实现追踪器，稳定区分不同说话人（不依赖 FunASR 的窗口内聚类）|
+| 语音识别 | FunASR Paraformer-large | 中文优化，含 VAD 端点检测 |
+| 标点 | CT-Transformer **large**（升级） | 更大的标点模型，断句更准（首次下载约 1.1GB）|
+| 说话人分离 | **ERes2NetV2**（升级）逐句声纹 + 跨窗口追踪 | 比 CAM++ 更新的声纹模型；自实现追踪器稳定区分说话人 |
 | 声纹注册/命名 | 自研声纹库 | 新说话人**自动入库**；双向改名同步；误识别可冻结/移除/转移样本纠正 |
 | 双轨显示 | 本地 / 远端 | 麦克风与系统音分开转写、分开录音 |
 | 设备自适应 | CUDA → MPS → CPU | 有显卡用显卡，无显卡自动回退 CPU，UI 可手动切换 |
@@ -107,7 +108,7 @@ kaldi-native-fbank、soundfile。其中 `kaldi-native-fbank` 是轻量特征提�
 python main.py
 ```
 
-启动时程序会校验模型；**首次运行**会弹出下载窗口，下载 4 个模型（约 1.16 GB）
+启动时程序会校验模型；**首次运行**会弹出下载窗口，下载 4 个模型（约 2.1 GB）
 后即可使用。**下载只做一次**，之后运行零联网、零检查、零更新，点击「开始会议」
 约 8 秒即可转写（主要是加载权重的时间）。
 
@@ -141,7 +142,7 @@ exe 同目录的 `models/`，之后整个目录可离线运行。
                                    sentence_info                (start/end)
                                      └───────────────┬───────────────┘
                                                      ▼
-                                   按时间戳切片 → CAM++ 提每句声纹
+                                   按时间戳切片 → ERes2NetV2 提每句声纹
                                                      ▼
                                     SpeakerTracker：
                                     ├ 优先匹配声纹库 → 真实姓名
@@ -295,7 +296,7 @@ shengchan/
 |------|------|--------|------|
 | `asr` | `model` | `auto` | ASR 模型 id；`auto` = paraformer-large |
 | | `vad_model` / `punctuation_model` | `auto` | 用内置 VAD / 标点模型 |
-| | `spk_model` | `auto` | `auto` = CAM++；`none` 关闭说话人分离 |
+| | `spk_model` | `auto` | `auto` = ERes2NetV2；`none` 关闭说话人分离 |
 | | `device` | `auto` | 初始值；**会被界面顶栏下拉框覆盖** |
 | | `hub` / `disable_update` | `ms` / `true` | 离线发布版中这两项被忽略：引擎强制本地加载 + 禁用更新 |
 | `audio` | `sample_rate` / `channels` | `16000` / `1` | 需与模型匹配（16k 单声道） |
@@ -320,7 +321,7 @@ shengchan/
 
 ## 模型说明
 
-模型**首次运行时下载一次**（总计约 1.16 GB），下载到 `models/` 后由
+模型**首次运行时下载一次**（总计约 2.1 GB），下载到 `models/` 后由
 `src/local_models.py` 把模型 id 解析为本地快照路径，直接传给 FunASR：
 
 - 启动校验：缺模型则弹下载窗口；下载完成后设置 `HF_HUB_OFFLINE` /
@@ -333,8 +334,13 @@ shengchan/
 |------|---------|------|
 | ASR | `iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch` | ~881 MB |
 | VAD | `iic/speech_fsmn_vad_zh-cn-16k-common-pytorch` | ~2 MB |
-| 标点 | `iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch` | ~292 MB |
-| 声纹 | `iic/speech_campplus_sv_zh-cn_16k-common` | ~28 MB |
+| 标点 | `iic/punc_ct-transformer_cn-en-common-vocab471067-large` | ~1.13 GB |
+| 声纹 | `iic/speech_eres2netv2_sv_zh-cn_16k-common` | ~72 MB |
+
+> 声纹模型从 CAM++ 升级到 ERes2NetV2（同为 192 维但向量空间不同）。首次升级时，
+> 旧的 `voiceprints.json` 会自动备份为 `voiceprints_campp_backup.json`，并新建空库；
+> 旧注册人需要在会议中重新自动入库或手动注册。新库记录 `model_id`，换模型时
+> 会检测并提示，避免跨模型误匹配。
 
 FunASR 调用要点（与 1.4.x 对齐）：
 
@@ -343,7 +349,7 @@ FunASR 调用要点（与 1.4.x 对齐）：
   逐句提声纹 + `SpeakerTracker` 跨窗口匹配
 - 注册时直接调 `spk_model.inference(pcm)` 取单条 192 维向量
 
-> 默认阈值 0.5（在 `config.yaml:voiceprint.threshold` 调整）的依据：实测 CAM++
+> 默认阈值 0.5（在 `config.yaml:voiceprint.threshold` 调整）的依据：实测 ERes2NetV2
 > 中文模型同一人余弦相似度约 0.69–0.98，不同人约 0.0，0.5 可清晰区分。
 
 ---
@@ -363,7 +369,7 @@ FunASR 调用要点（与 1.4.x 对齐）：
 |------|-------------|
 | 启动时报 `No module named funasr` | 虚拟环境未装依赖；激活 venv 后 `pip install --no-cache-dir -r requirements.txt` |
 | 推理报缺少 fbank 后端 | 安装 `kaldi-native-fbank`（已在 requirements 中） |
-| 启动弹出下载窗口 | 正常：首次运行需下载 4 个模型（约 1.16GB），下载一次后不再出现 |
+| 启动弹出下载窗口 | 正常：首次运行需下载 4 个模型（约 2.1GB），下载一次后不再出现 |
 | 下载失败 | 检查网络；可重试。部分模型较大需耐心等待 |
 | `WinError 5 拒绝访问`（pip 安装时） | pip 用 `--no-cache-dir`；运行时已不写用户缓存目录 |
 | 设备下拉选了 cuda 却仍在 CPU | 本机无可用 NVIDIA 驱动时会自动回退 CPU，看日志提示 |

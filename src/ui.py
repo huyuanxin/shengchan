@@ -744,11 +744,42 @@ class MainWindow(QMainWindow):
         self.config = load_config()
         vp_cfg = self.config.get("voiceprint", {})
         self._history_dir = Path.cwd()  # meeting_*.log 所在目录
+        from .local_models import SPK_MODEL_ID
         self.voiceprints = VoiceprintStore(
             resolve_path(vp_cfg.get("path", "voiceprints.json")),
             threshold=float(vp_cfg.get("threshold", 0.5)),
+            model_id=SPK_MODEL_ID,
         )
+        # 旧声纹库与新声纹模型不兼容：先备份旧库、建新库，稍后异步提示用户
+        self._migration_notice = ""
+        if self.voiceprints.model_mismatch:
+            old = self.voiceprints.path
+            backup = old.with_name("voiceprints_campp_backup.json")
+            try:
+                if not backup.exists():
+                    old.rename(backup)
+                self._migration_notice = (
+                    "声纹模型已升级为 ERes2NetV2，旧的声纹库（CAM++）向量空间不同，无法继续使用。\n\n"
+                    f"旧库已备份为 {backup.name}，新的识别结果会写入全新声纹库。\n"
+                    "请重新注册参会人（或在会议中让系统自动入库）。"
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._migration_notice = (
+                    f"声纹库模型不兼容，但自动备份失败：{exc}\n"
+                    "请手动删除 voiceprints.json 后重启（旧数据将无法使用）。"
+                )
+            self.voiceprints = VoiceprintStore(
+                old, threshold=float(vp_cfg.get("threshold", 0.5)), model_id=SPK_MODEL_ID
+            )
         self._build_ui()
+        # 主界面构建完成后再异步弹提示，避免阻塞窗口出现
+        if self._migration_notice:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(300, self._show_migration_notice)
+
+    def _show_migration_notice(self):
+        """显示声纹库迁移提示（主界面显示后异步弹出）。"""
+        QMessageBox.warning(self, "声纹库已更新", self._migration_notice)
 
     # --------------------------------------------------------------------- UI
     def _build_ui(self):

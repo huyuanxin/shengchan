@@ -9,9 +9,10 @@ asr:
   model: auto
   # VAD 端点检测模型。auto = 使用默认 FSMN-VAD
   vad_model: auto
-  # 标点模型。auto = 使用默认 CT-Transformer 标点模型
+  # 标点模型。auto = CT-Transformer LARGE（更准，1.1GB）
   punctuation_model: auto
-  # 声纹/说话人分离模型。auto = CAM++；填 none 可关闭说话人分离
+  # 声纹/说话人分离模型。auto = ERes2NetV2（比 CAM++ 更新）；none 关闭说话人分离
+  # 注意：换声纹模型后旧声纹库的向量空间不兼容，程序会提示重建声纹库
   spk_model: auto
   # 推理设备：auto | cpu | cuda | cuda:0 | mps
   # auto 按 CUDA → MPS → CPU 优先级选择；指定的 GPU 不可用时自动回退 CPU。

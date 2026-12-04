@@ -25,8 +25,8 @@ DEFAULTS: dict[str, Any] = {
     "asr": {
         "model": "auto",              # auto -> device.py 的 PARAFORMER_LARGE
         "vad_model": "auto",          # auto -> asr_engine.DEFAULT_MODELS["vad"]
-        "punctuation_model": "auto",  # auto -> DEFAULT_MODELS["punc"]
-        "spk_model": "auto",          # auto -> CAM++；none 关闭说话人分离
+        "punctuation_model": "auto",  # auto -> 标点 large（v4）
+        "spk_model": "auto",          # auto -> ERes2NetV2；none 关闭说话人分离
         "device": "auto",             # auto | cpu | cuda | cuda:0 | mps
         "hub": "ms",                  # ms=ModelScope, hf=HuggingFace
         "disable_update": False,      # 跳过 FunASR 启动时的版本联网检查
